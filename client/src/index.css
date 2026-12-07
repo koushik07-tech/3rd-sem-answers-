@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sq-bg: #f4f6fb;
+  --sq-surface: rgba(255, 255, 255, 0.86);
+  --sq-surface-strong: #ffffff;
+  --sq-border: rgba(15, 23, 42, 0.1);
+  --sq-text: #0f172a;
+  --sq-muted: #475569;
+  --sq-grid: rgba(124, 92, 255, 0.08);
+  --sq-accent: #7c5cff;
+  --sq-cyan: #0891b2;
+  --sq-lime: #65a30d;
+  --sq-code-bg: #111827;
+}
+
+html.dark {
+  --sq-bg: #0b1020;
+  --sq-surface: rgba(17, 24, 48, 0.72);
+  --sq-surface-strong: #131b35;
+  --sq-border: rgba(148, 163, 184, 0.14);
+  --sq-text: #f1f5f9;
+  --sq-muted: #94a3b8;
+  --sq-grid: rgba(34, 211, 238, 0.06);
+  --sq-accent: #7c5cff;
+  --sq-cyan: #22d3ee;
+  --sq-lime: #a3e635;
+  --sq-code-bg: #080d1a;
+}
+
+body {
+  background-color: var(--sq-bg);
+  color: var(--sq-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  background-image:
+    linear-gradient(to right, var(--sq-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--sq-grid) 1px, transparent 1px);
+  background-size: 36px 36px;
+  min-height: 100vh;
+}
+
+.sq-panel {
+  background: var(--sq-surface);
+  border: 1px solid var(--sq-border);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+}
+
+.sq-panel-solid {
+  background: var(--sq-surface-strong);
+  border: 1px solid var(--sq-border);
+  border-radius: 16px;
+}
+
+.sq-focus-ring:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+}
+
+/* Syntax highlighting base (dark + high contrast) */
+.hljs {
+  color: #e2e8f0;
+  background: transparent;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal {
+  color: #c084fc;
+}
+.hljs-string,
+.hljs-attr {
+  color: #a3e635;
+}
+.hljs-number,
+.hljs-built_in {
+  color: #22d3ee;
+}
+.hljs-comment {
+  color: #64748b;
+  font-style: italic;
+}
+.hljs-title,
+.hljs-function {
+  color: #38bdf8;
+}
+
+html.high-contrast-code .sq-code-block {
+  background: #000000 !important;
+  border-color: #22d3ee !important;
+}
+html.high-contrast-code .hljs {
+  color: #ffffff;
+}
+html.high-contrast-code .hljs-keyword {
+  color: #ff79c6;
+}
+html.high-contrast-code .hljs-string {
+  color: #b9ff66;
+}
+html.high-contrast-code .hljs-number {
+  color: #5ef2ff;
+}
+
+/* Respect reduce motion */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

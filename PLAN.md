@@ -171,19 +171,19 @@
 ## 5. Task List
 
 ### Phase 1: Workspace & Backend Foundation
-- [ ] **1.1** Initialize root `package.json` (`concurrently`, `seed`, `dev`, `build`, `test`, `lint`), `.env.example`, `.prettierrc`, and ESLint configuration.
-- [ ] **1.2** Scaffold `server/` (TypeScript, Express, `better-sqlite3`, `zod`, `bcrypt`, `jsonwebtoken`, `cookie-parser`, `cors`, `helmet`, `morgan`, `express-rate-limit`).
-- [ ] **1.3** Implement SQLite schema (`server/src/db/schema.ts`) and idempotent seeder (`server/src/db/seed.ts`) loading `data/questions.json` verbatim.
-- [ ] **1.4** Implement auth routes (`/register`, `/login`, `/guest`, `/me`), subjects/questions routes, progress/notes routes, and game-scores/leaderboard routes with centralised error handling.
-- [ ] **1.5** Write 12+ Vitest + Supertest integration tests (`server/tests/api.test.ts`) covering auth, guest cookie, subjects, question filters, 404s, progress/XP/streak, bookmarks, and game scores/leaderboard; run and verify all pass.
+- [x] **1.1** Initialize root `package.json` (`concurrently`, `seed`, `dev`, `build`, `test`, `lint`), `.env.example`, `.prettierrc`, and ESLint configuration.
+- [x] **1.2** Scaffold `server/` (TypeScript, Express, `better-sqlite3`, `zod`, `bcrypt`, `jsonwebtoken`, `cookie-parser`, `cors`, `helmet`, `morgan`, `express-rate-limit`).
+- [x] **1.3** Implement SQLite schema (`server/src/db/schema.ts`) and idempotent seeder (`server/src/db/seed.ts`) loading `data/questions.json` verbatim.
+- [x] **1.4** Implement auth routes (`/register`, `/login`, `/guest`, `/me`), subjects/questions routes, progress/notes routes, and game-scores/leaderboard routes with centralised error handling.
+- [x] **1.5** Write 12+ Vitest + Supertest integration tests (`server/tests/api.test.ts`) covering auth, guest cookie, subjects, question filters, 404s, progress/XP/streak, bookmarks, and game scores/leaderboard; run and verify all pass.
 
 ### Phase 2: Frontend Shell, Design System & Core Study Flow
-- [ ] **2.1** Scaffold `client/` (Vite + React 18 + TypeScript strict + Tailwind CSS + Framer Motion + Zustand + React Router v6 + `react-markdown` + `remark-gfm` + `rehype-highlight` + Three.js / R3F / Drei).
-- [ ] **2.2** Build design tokens & themes (Dark Neon default `#0b1020`, `#7c5cff`, `#22d3ee`, `#a3e635`, glassmorphism, 16px radius, grid background, JetBrains Mono + Space Grotesk/Inter, plus matching Light theme) and Settings support (reduce-motion, sound, font size, high-contrast code).
-- [ ] **2.3** Implement Zustand stores (`useAuthStore`, `useStudyStore`, `useUiStore`) with API sync + `localStorage` offline mirror, toast system, and Web Audio sound utility.
-- [ ] **2.4** Build `AppShell` (top nav, mobile bottom nav, auth modal, persistent Pomodoro side widget, floating **"I'm bored 😵"** button).
-- [ ] **2.5** Build Question Library (`/library`) with subject grouping, filter chips (subject, type, completed/pending/bookmarked), instant search, badges, and skeleton/empty/error states.
-- [ ] **2.6** Build Study View (`/q/:id`):
+- [x] **2.1** Scaffold `client/` (Vite + React 18 + TypeScript strict + Tailwind CSS + Framer Motion + Zustand + React Router v6 + `react-markdown` + `remark-gfm` + `rehype-highlight` + Three.js / R3F / Drei).
+- [x] **2.2** Build design tokens & themes (Dark Neon default `#0b1020`, `#7c5cff`, `#22d3ee`, `#a3e635`, glassmorphism, 16px radius, grid background, JetBrains Mono + Space Grotesk/Inter, plus matching Light theme) and Settings support (reduce-motion, sound, font size, high-contrast code).
+- [x] **2.3** Implement Zustand stores (`useAuthStore`, `useStudyStore`, `useUiStore`) with API sync + `localStorage` offline mirror, toast system, and Web Audio sound utility.
+- [x] **2.4** Build `AppShell` (top nav, mobile bottom nav, auth modal, persistent Pomodoro side widget, floating **"I'm bored 😵"** button).
+- [x] **2.5** Build Question Library (`/library`) with subject grouping, filter chips (subject, type, completed/pending/bookmarked), instant search, badges, and skeleton/empty/error states.
+- [x] **2.6** Build Study View (`/q/:id`):
   - Left question pane + `needsSyllabusCheck` amber banner & ⚠️ line highlighting.
   - Right tabs (`Answer` | `Code` for coding | `Notes` saved to backend).
   - Markdown renderer with GFM tables, line-numbered syntax-highlighted code blocks, copy button, and high-contrast theme toggle.
@@ -193,15 +193,15 @@
   - Keyboard shortcuts (`J`/`K` prev/next, `Space` timer, `B` bookmark, `→` next step).
 
 ### Phase 3: 3D Experiences & Dashboard
-- [ ] **3.1** Build `HeroPlanet` (lazy-loaded `@react-three/fiber` + `@react-three/drei` low-poly floating cluster, particles, mouse-parallax camera, subtle bloom/glow, 60fps cap, WebGL/mobile/reduce-motion 2D fallback).
-- [ ] **3.2** Build 4 `SubjectCard3D` perspective-tilt cards with distinct 3D meshes (DB cylinder, Bell-curve bars/mesh, Neural-node sphere, Rotating DSA cube) and proper disposal.
-- [ ] **3.3** Build `TowerOfMarks` (interactive 45-block 3D stack that lights up completed questions, OrbitControls, click block to navigate to `/q/:id`).
-- [ ] **3.4** Build Dashboard (`/`) integrating 3D Hero, "Continue where you left off" CTA, Marks Covered (`X / 675`), XP/level bar, daily streak flame, Subject Cards, Tower of Marks, and Study Heat-Map Calendar.
+- [x] **3.1** Build `HeroPlanet` (lazy-loaded `@react-three/fiber` + `@react-three/drei` low-poly floating cluster, particles, mouse-parallax camera, subtle bloom/glow, 60fps cap, WebGL/mobile/reduce-motion 2D fallback).
+- [x] **3.2** Build 4 `SubjectCard3D` perspective-tilt cards with distinct 3D meshes (DB cylinder, Bell-curve bars/mesh, Neural-node sphere, Rotating DSA cube) and proper disposal.
+- [x] **3.3** Build `TowerOfMarks` (interactive 45-block 3D stack that lights up completed questions, OrbitControls, click block to navigate to `/q/:id`).
+- [x] **3.4** Build Dashboard (`/`) integrating 3D Hero, "Continue where you left off" CTA, Marks Covered (`X / 675`), XP/level bar, daily streak flame, Subject Cards, Tower of Marks, and Study Heat-Map Calendar.
 
 ### Phase 4: Exam Mode, Break Arcade (6 Games + Quiz Blitz) & 404
-- [ ] **4.1** Build Exam Mode (`/exam`): subject selector, 5 random questions, timestamp-accurate overall timer, hidden answers until Submit, 0–15 self-grading per question, score breakdown.
-- [ ] **4.2** Build `GameShell` + `BreakArcadeModal` (5-min break timer preserving paused study timer) + `/arcade` route + Leaderboard tab + daily arcade XP cap.
-- [ ] **4.3** Implement the 6 lazy-loaded mini-games + Quiz Blitz:
+- [x] **4.1** Build Exam Mode (`/exam`): subject selector, 5 random questions, timestamp-accurate overall timer, hidden answers until Submit, 0–15 self-grading per question, score breakdown.
+- [x] **4.2** Build `GameShell` + `BreakArcadeModal` (5-min break timer preserving paused study timer) + `/arcade` route + Leaderboard tab + daily arcade XP cap.
+- [x] **4.3** Implement the 6 lazy-loaded mini-games + Quiz Blitz:
   1. `SnakeGame` (canvas, WASD/Arrows/Swipe)
   2. `Game2048` (animated tiles, keyboard/swipe)
   3. `MemoryMatchGame` (tech/exam emojis, timer + moves)
@@ -209,9 +209,9 @@
   5. `BugDodgerGame` (Flappy-style 3D-ish parallax canvas)
   6. `BlockStack3D` (Three.js moving block stacker)
   7. `QuizBlitz` (30s rapid-fire True/False from bold terms in completed answers)
-- [ ] **4.4** Build Settings (`/settings`) and custom 404 (`/404` / `*`) with a playable mini easter-egg game.
+- [x] **4.4** Build Settings (`/settings`) and custom 404 (`/404` / `*`) with a playable mini easter-egg game.
 
 ### Phase 5: Documentation, QA & Browser Verification
-- [ ] **5.1** Write `docs/ARCHITECTURE.md` (with Mermaid diagram of Client, API, SQLite) and update `README.md` with clean-machine setup steps (`npm install && npm run seed && npm run dev`).
-- [ ] **5.2** Run `npx tsc --noEmit` (strict), ESLint, `npm test` (API tests), and production `npm run build` — verify zero errors/warnings.
-- [ ] **5.3** Launch the app via `npm run dev` outside/inside browser verification, test Dashboard, Library, at least one question from each of the 4 subjects (checking tables, code, ⚠️ banner, timers, step reveal), Exam Mode, 3D Tower, and 3+ mini-games; verify zero console errors and capture screenshots into a walkthrough artifact.
+- [x] **5.1** Write `docs/ARCHITECTURE.md` (with Mermaid diagram of Client, API, SQLite) and update `README.md` with clean-machine setup steps (`npm install && npm run seed && npm run dev`).
+- [x] **5.2** Run `npx tsc --noEmit` (strict), ESLint, `npm test` (API tests), and production `npm run build` — verify zero errors/warnings.
+- [ ] **5.3** Launch the app via `npm run dev` and run Chrome DevTools browser verification + walkthrough screenshots (blocked: Chrome remote debugging `DevToolsActivePort` not active).
