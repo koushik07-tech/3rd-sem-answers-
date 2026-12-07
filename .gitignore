@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+client/dist/
+server/dist/
+
+# Environment & local databases
+.env
+.env.local
+*.db
+*.db-shm
+*.db-wal
+studyquest.db*
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Coverage & test artifacts
+coverage/
+.vitest/
