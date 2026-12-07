@@ -193,12 +193,7 @@ export function ArcadeContent({
                   {leaderboard.map((entry, idx) => (
                     <tr key={`${entry.id}-${idx}`} className="border-t border-slate-800/70">
                       <td className="py-2 pr-3 font-mono text-slate-400">{idx + 1}</td>
-                      <td className="py-2 pr-3 font-medium">
-                        {entry.name}{' '}
-                        {entry.isGuest && (
-                          <span className="text-[10px] text-slate-500">(guest)</span>
-                        )}
-                      </td>
+                      <td className="py-2 pr-3 font-medium">{entry.name}</td>
                       <td className="py-2 pr-3 font-mono text-cyan-300">{entry.game}</td>
                       <td className="py-2 text-right font-mono font-bold text-lime-300">
                         {entry.score}

@@ -89,14 +89,14 @@ export function createGamesRouter(
     });
   });
 
-  leaderboardRouter.get('/', (req, res) => {
+  leaderboardRouter.get('/', requireAuth, (req, res) => {
     const game = typeof req.query.game === 'string' ? req.query.game.trim() : '';
     const isValidGame = (GAME_IDS as readonly string[]).includes(game);
 
     const rows = isValidGame
       ? (db
           .prepare(
-            `SELECT gs.id, gs.game, MAX(gs.score) AS score, gs.created_at, u.id AS userId, u.name, u.is_guest AS isGuest
+            `SELECT gs.id, gs.game, MAX(gs.score) AS score, gs.created_at, u.id AS userId, u.name
              FROM game_scores gs
              JOIN users u ON u.id = gs.user_id
              WHERE gs.game = ?
@@ -111,11 +111,10 @@ export function createGamesRouter(
           created_at: string;
           userId: string;
           name: string;
-          isGuest: number;
         }>)
       : (db
           .prepare(
-            `SELECT gs.id, gs.game, MAX(gs.score) AS score, gs.created_at, u.id AS userId, u.name, u.is_guest AS isGuest
+            `SELECT gs.id, gs.game, MAX(gs.score) AS score, gs.created_at, u.id AS userId, u.name
              FROM game_scores gs
              JOIN users u ON u.id = gs.user_id
              GROUP BY gs.user_id, gs.game
@@ -129,18 +128,14 @@ export function createGamesRouter(
           created_at: string;
           userId: string;
           name: string;
-          isGuest: number;
         }>);
 
-    let personalBests: Record<string, number> = {};
-    if (req.user) {
-      const bestRows = db
-        .prepare(
-          `SELECT game, MAX(score) AS bestScore FROM game_scores WHERE user_id = ? GROUP BY game`,
-        )
-        .all(req.user.id) as Array<{ game: string; bestScore: number }>;
-      personalBests = Object.fromEntries(bestRows.map((r) => [r.game, r.bestScore]));
-    }
+    const bestRows = db
+      .prepare(
+        `SELECT game, MAX(score) AS bestScore FROM game_scores WHERE user_id = ? GROUP BY game`,
+      )
+      .all(req.user!.id) as Array<{ game: string; bestScore: number }>;
+    const personalBests = Object.fromEntries(bestRows.map((r) => [r.game, r.bestScore]));
 
     res.status(200).json({
       entries: rows.map((r) => ({
@@ -149,7 +144,6 @@ export function createGamesRouter(
         score: r.score,
         userId: r.userId,
         name: r.name,
-        isGuest: r.isGuest === 1,
         createdAt: r.created_at,
       })),
       personalBests,

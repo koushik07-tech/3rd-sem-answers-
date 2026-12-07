@@ -8,6 +8,7 @@ import type Database from 'better-sqlite3';
 import { env } from './config/env.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createAdminRouter } from './routes/admin.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createGamesRouter } from './routes/games.js';
 import { createProgressRouter } from './routes/progress.js';
@@ -44,21 +45,23 @@ export function createApp(db: Database.Database, options?: { disableRateLimit?: 
     );
   }
 
-  const { resolveUser, requireAuth } = createAuthMiddleware(db);
+  const { resolveUser, requireAuth, requireAdmin } = createAuthMiddleware(db);
   app.use(resolveUser);
 
   app.get('/api/health', (_req, res) => {
     res.status(200).json({ status: 'ok', service: 'studyquest-api' });
   });
 
-  app.use('/api/auth', createAuthRouter(db, requireAuth));
-  app.use('/api/subjects', createSubjectsRouter(db));
-  app.use('/api/questions', createQuestionsRouter(db));
-  app.use('/api/progress', createProgressRouter(db, requireAuth));
+  app.use('/api/auth', createAuthRouter(db, requireAuth, options));
+  app.use('/api/subjects', requireAuth, createSubjectsRouter(db));
+  app.use('/api/questions', requireAuth, createQuestionsRouter(db));
+  app.use('/api/progress', requireAuth, createProgressRouter(db, requireAuth));
 
   const { scoresRouter, leaderboardRouter } = createGamesRouter(db, requireAuth);
   app.use('/api/game-scores', scoresRouter);
   app.use('/api/leaderboard', leaderboardRouter);
+
+  app.use('/api/admin', requireAuth, requireAdmin, createAdminRouter(db));
 
   app.use('/api', notFoundHandler);
   app.use(errorHandler);

@@ -8,14 +8,33 @@ export function initSchema(db: Database.Database): void {
     // In-memory DBs ignore WAL
   }
 
+  // Migrate legacy guest-enabled users table if present
+  const existingCols = db
+    .prepare(`PRAGMA table_info(users)`)
+    .all() as Array<{ name: string }>;
+  if (existingCols.length > 0 && existingCols.some((c) => c.name === 'is_guest')) {
+    db.pragma('foreign_keys = OFF');
+    db.exec(`
+      DROP TABLE IF EXISTS game_scores;
+      DROP TABLE IF EXISTS study_logs;
+      DROP TABLE IF EXISTS user_stats;
+      DROP TABLE IF EXISTS user_progress;
+      DROP TABLE IF EXISTS users;
+    `);
+    db.pragma('foreign_keys = ON');
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      email TEXT UNIQUE,
-      password_hash TEXT,
-      is_guest INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      college TEXT NOT NULL DEFAULT '',
+      semester TEXT NOT NULL DEFAULT '',
+      role TEXT NOT NULL DEFAULT 'student' CHECK(role IN ('student', 'admin')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_login_at TEXT
     );
 
     CREATE TABLE IF NOT EXISTS subjects (
@@ -84,5 +103,6 @@ export function initSchema(db: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_questions_subject ON questions(subject);
     CREATE INDEX IF NOT EXISTS idx_game_scores_game ON game_scores(game, score DESC);
+    CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
   `);
 }

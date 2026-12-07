@@ -1,7 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { createDatabase } from './db/connection.js';
-import { seedDatabase } from './db/seed.js';
+import { seedAdminAccount, seedDatabase } from './db/seed.js';
 
 const db = createDatabase();
 
@@ -11,6 +11,8 @@ if (countRow.count === 0) {
   console.log(
     `[StudyQuest] Auto-seeded ${seeded.subjectsCount} subjects and ${seeded.questionsCount} questions.`,
   );
+} else {
+  seedAdminAccount(db);
 }
 
 const app = createApp(db);

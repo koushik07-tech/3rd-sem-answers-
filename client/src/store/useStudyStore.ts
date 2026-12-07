@@ -5,7 +5,9 @@ import {
   EMPTY_PROGRESS,
   getLocalQuestionById,
   getLocalSubjects,
+  getLocalUserProgress,
   queryLocalQuestions,
+  saveLocalUserProgress,
 } from '../lib/localBank';
 import type {
   ProgressPayload,
@@ -15,6 +17,7 @@ import type {
   SubjectSummary,
   TimestampTimer,
 } from '../types';
+import { useAuthStore } from './useAuthStore';
 
 export function getTimerElapsedMs(timer: TimestampTimer, nowMs: number = Date.now()): number {
   if (timer.status === 'running' && timer.anchorMs !== null) {
@@ -62,6 +65,7 @@ interface StudyState {
   error: string | null;
 
   hydrateAll: () => Promise<void>;
+  clearOnLogout: () => void;
   refreshSubjects: () => Promise<void>;
   fetchQuestionDetail: (id: string) => Promise<QuestionDetail | null>;
   setLastVisitedQuestion: (id: string) => void;
@@ -72,14 +76,12 @@ interface StudyState {
   recordTimeSpent: (id: string, seconds: number) => Promise<void>;
   applyGameXpUpdate: (totalXp: number, level: number, dailyGameXp: number) => void;
 
-  // Timer controls (timestamp-based)
   ensureQuestionTimer: (id: string, suggestedMinutes: number) => void;
   startQuestionTimer: (id: string, suggestedMinutes: number) => void;
   pauseQuestionTimer: (id: string) => void;
   resetQuestionTimer: (id: string, suggestedMinutes: number) => void;
   addMinutesToQuestionTimer: (id: string, minutes: number) => void;
 
-  // Pomodoro controls
   startPomodoro: () => void;
   pausePomodoro: () => void;
   resetPomodoro: () => void;
@@ -103,14 +105,21 @@ export const useStudyStore = create<StudyState>()(
       error: null,
 
       hydrateAll: async () => {
+        const user = useAuthStore.getState().user;
+        if (!user) {
+          set({ subjects: [], questions: [], progress: EMPTY_PROGRESS });
+          return;
+        }
+
         set({ loadingSubjects: true, loadingQuestions: true, error: null });
         const online = await isBackendAvailable();
 
         if (!online) {
-          const { progress } = get();
+          const localProg = getLocalUserProgress(user.id);
           set({
-            subjects: getLocalSubjects(progress.completedIds),
+            subjects: getLocalSubjects(localProg.completedIds),
             questions: queryLocalQuestions({}),
+            progress: localProg,
             loadingSubjects: false,
             loadingQuestions: false,
           });
@@ -121,25 +130,37 @@ export const useStudyStore = create<StudyState>()(
           const [subjRes, qRes, progRes] = await Promise.all([
             api.getSubjects(),
             api.getQuestions(),
-            api.getProgress().catch(() => null),
+            api.getProgress(),
           ]);
-          set((state) => ({
+          saveLocalUserProgress(user.id, progRes);
+          set({
             subjects: subjRes.subjects,
             questions: qRes.questions,
-            progress: progRes ?? state.progress,
+            progress: progRes,
             loadingSubjects: false,
             loadingQuestions: false,
-          }));
+          });
         } catch (err) {
-          const { progress } = get();
+          const fallbackProg = getLocalUserProgress(user.id);
           set({
-            subjects: getLocalSubjects(progress.completedIds),
+            subjects: getLocalSubjects(fallbackProg.completedIds),
             questions: queryLocalQuestions({}),
+            progress: fallbackProg,
             loadingSubjects: false,
             loadingQuestions: false,
             error: err instanceof Error ? err.message : 'Failed to load study data',
           });
         }
+      },
+
+      clearOnLogout: () => {
+        set({
+          subjects: [],
+          questions: [],
+          progress: EMPTY_PROGRESS,
+          lastVisitedQuestionId: null,
+          questionTimers: {},
+        });
       },
 
       refreshSubjects: async () => {
@@ -176,21 +197,19 @@ export const useStudyStore = create<StudyState>()(
           }));
           return res.question;
         } catch {
-          const local = getLocalQuestionById(id);
-          if (local) {
-            set((s) => ({ questionCache: { ...s.questionCache, [id]: local } }));
-          }
-          return local;
+          return null;
         }
       },
 
       setLastVisitedQuestion: (id) => set({ lastVisitedQuestionId: id }),
 
       markComplete: async (id, seconds) => {
+        const user = useAuthStore.getState().user;
         const online = await isBackendAvailable();
         if (online) {
           try {
             const res = await api.completeQuestion(id, seconds);
+            if (user) saveLocalUserProgress(user.id, res.progress);
             set(() => ({
               progress: res.progress,
               subjects: getLocalSubjects(res.progress.completedIds),
@@ -198,11 +217,10 @@ export const useStudyStore = create<StudyState>()(
             void get().refreshSubjects();
             return { xpEarned: res.xpEarned, bonusEarned: res.bonusEarned };
           } catch {
-            // Fall through to offline mirror update
+            // Fall through to offline mirror update if network fails
           }
         }
 
-        // Offline / static fallback
         const q = getLocalQuestionById(id);
         const state = get();
         const already = state.progress.completedIds.includes(id);
@@ -243,6 +261,7 @@ export const useStudyStore = create<StudyState>()(
           lastStudiedAt: new Date().toISOString(),
           studyDays: existingDays,
         };
+        if (user) saveLocalUserProgress(user.id, nextProgress);
         set({
           progress: nextProgress,
           subjects: getLocalSubjects(completedIds),
@@ -251,16 +270,19 @@ export const useStudyStore = create<StudyState>()(
       },
 
       toggleBookmark: async (id) => {
+        const user = useAuthStore.getState().user;
         const current = get().progress.bookmarks.includes(id);
         const nextOn = !current;
-        set((s) => ({
-          progress: {
+        set((s) => {
+          const nextProg = {
             ...s.progress,
             bookmarks: nextOn
               ? [...s.progress.bookmarks, id]
               : s.progress.bookmarks.filter((b) => b !== id),
-          },
-        }));
+          };
+          if (user) saveLocalUserProgress(user.id, nextProg);
+          return { progress: nextProg };
+        });
 
         const online = await isBackendAvailable();
         if (online) {
@@ -274,12 +296,15 @@ export const useStudyStore = create<StudyState>()(
       },
 
       saveNotes: async (id, notes) => {
-        set((s) => ({
-          progress: {
+        const user = useAuthStore.getState().user;
+        set((s) => {
+          const nextProg = {
             ...s.progress,
             notesByQuestion: { ...s.progress.notesByQuestion, [id]: notes },
-          },
-        }));
+          };
+          if (user) saveLocalUserProgress(user.id, nextProg);
+          return { progress: nextProg };
+        });
         const online = await isBackendAvailable();
         if (online) {
           try {
@@ -291,15 +316,18 @@ export const useStudyStore = create<StudyState>()(
       },
 
       recordTimeSpent: async (id, seconds) => {
-        set((s) => ({
-          progress: {
+        const user = useAuthStore.getState().user;
+        set((s) => {
+          const nextProg = {
             ...s.progress,
             timeSpentByQuestion: {
               ...s.progress.timeSpentByQuestion,
               [id]: Math.max(s.progress.timeSpentByQuestion[id] ?? 0, seconds),
             },
-          },
-        }));
+          };
+          if (user) saveLocalUserProgress(user.id, nextProg);
+          return { progress: nextProg };
+        });
         const online = await isBackendAvailable();
         if (online) {
           try {
@@ -311,14 +339,17 @@ export const useStudyStore = create<StudyState>()(
       },
 
       applyGameXpUpdate: (totalXp, level, dailyGameXp) =>
-        set((s) => ({
-          progress: {
+        set((s) => {
+          const user = useAuthStore.getState().user;
+          const nextProg = {
             ...s.progress,
             xp: totalXp,
             level,
             dailyGameXp,
-          },
-        })),
+          };
+          if (user) saveLocalUserProgress(user.id, nextProg);
+          return { progress: nextProg };
+        }),
 
       ensureQuestionTimer: (id, suggestedMinutes) => {
         if (get().questionTimers[id]) return;
@@ -432,9 +463,8 @@ export const useStudyStore = create<StudyState>()(
         }),
     }),
     {
-      name: 'studyquest-storage-v1',
+      name: 'studyquest-storage-v2',
       partialize: (state) => ({
-        progress: state.progress,
         settings: state.settings,
         lastVisitedQuestionId: state.lastVisitedQuestionId,
         questionTimers: state.questionTimers,

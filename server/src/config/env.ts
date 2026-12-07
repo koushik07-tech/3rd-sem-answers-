@@ -19,6 +19,9 @@ const envSchema = z.object({
   DB_PATH: z.string().default(path.join(REPO_ROOT, 'studyquest.db')),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   QUESTIONS_PATH: z.string().default(path.join(REPO_ROOT, 'data', 'questions.json')),
+  ADMIN_EMAIL: z.string().email().default('admin@studyquest.local'),
+  ADMIN_PASSWORD: z.string().min(8).default('Admin1234'),
+  ADMIN_NAME: z.string().min(2).default('StudyQuest Admin'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -31,6 +34,7 @@ const raw = parsed.data;
 
 export const env = {
   ...raw,
+  ADMIN_EMAIL: raw.ADMIN_EMAIL.toLowerCase(),
   DB_PATH:
     raw.DB_PATH === ':memory:' || path.isAbsolute(raw.DB_PATH)
       ? raw.DB_PATH

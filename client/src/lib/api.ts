@@ -1,4 +1,5 @@
 import type {
+  AdminUserRow,
   GameId,
   LeaderboardEntry,
   ProgressPayload,
@@ -9,25 +10,12 @@ import type {
 } from '../types';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
-const TOKEN_KEY = 'sq_jwt_token';
 
 let cachedApiAvailable: boolean | null = null;
+let onUnauthorizedHandler: (() => void) | null = null;
 
-export function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    // ignore storage errors
-  }
+export function registerUnauthorizedHandler(handler: () => void): void {
+  onUnauthorizedHandler = handler;
 }
 
 export async function isBackendAvailable(): Promise<boolean> {
@@ -46,14 +34,22 @@ export function resetApiAvailabilityCache(): void {
   cachedApiAvailable = null;
 }
 
-async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function apiFetch<T>(
+  path: string,
+  init: RequestInit = {},
+  opts?: { suppressUnauthorizedHook?: boolean },
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
-  }
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
@@ -64,40 +60,60 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const ct = res.headers.get('content-type') ?? '';
   if (!ct.includes('application/json')) {
-    throw new Error('Unexpected non-JSON response from API');
+    throw new ApiError(res.status, 'Unexpected non-JSON response from API');
   }
 
   const data = (await res.json()) as T & { error?: string };
   if (!res.ok) {
-    throw new Error(data.error ?? `Request failed (${res.status})`);
+    if (res.status === 401 && !opts?.suppressUnauthorizedHook && onUnauthorizedHandler) {
+      onUnauthorizedHandler();
+    }
+    throw new ApiError(res.status, data.error ?? `Request failed (${res.status})`);
   }
   return data;
 }
 
 export const api = {
-  register: (payload: { name: string; email: string; password: string }) =>
-    apiFetch<{ token: string; user: UserProfile }>('/api/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+  register: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    confirmPassword: string;
+    college?: string;
+    semester?: string;
+  }) =>
+    apiFetch<{ user: UserProfile }>(
+      '/api/auth/register',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      { suppressUnauthorizedHook: true },
+    ),
 
-  login: (payload: { email: string; password: string }) =>
-    apiFetch<{ token: string; user: UserProfile }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
-
-  guest: () =>
-    apiFetch<{ user: UserProfile }>('/api/auth/guest', {
-      method: 'POST',
-    }),
+  login: (payload: { email: string; password: string; rememberMe: boolean }) =>
+    apiFetch<{ user: UserProfile }>(
+      '/api/auth/login',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      { suppressUnauthorizedHook: true },
+    ),
 
   logout: () =>
-    apiFetch<{ ok: boolean }>('/api/auth/logout', {
-      method: 'POST',
-    }),
+    apiFetch<{ ok: boolean }>(
+      '/api/auth/logout',
+      { method: 'POST' },
+      { suppressUnauthorizedHook: true },
+    ),
 
-  me: () => apiFetch<{ user: UserProfile }>('/api/auth/me'),
+  me: () =>
+    apiFetch<{ user: UserProfile }>(
+      '/api/auth/me',
+      {},
+      { suppressUnauthorizedHook: true },
+    ),
 
   getSubjects: () => apiFetch<{ subjects: SubjectSummary[] }>('/api/subjects'),
 
@@ -167,4 +183,6 @@ export const api = {
       personalBests: Record<string, number>;
     }>(`/api/leaderboard${qs}`);
   },
+
+  getAdminUsers: () => apiFetch<{ users: AdminUserRow[]; total: number }>('/api/admin/users'),
 };

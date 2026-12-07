@@ -44,7 +44,12 @@ export default function QuizBlitz() {
   const finishBlitz = useCallback(
     async (finalScore: number) => {
       setPhase('done');
-      saveLocalLeaderboardScore('quiz-blitz', finalScore, user?.name ?? 'Guest Scholar');
+      saveLocalLeaderboardScore(
+        'quiz-blitz',
+        finalScore,
+        user?.id ?? 'unknown',
+        user?.name ?? 'Student',
+      );
       const online = await isBackendAvailable();
       if (online) {
         try {
@@ -55,7 +60,7 @@ export default function QuizBlitz() {
         }
       }
     },
-    [user?.name, applyGameXpUpdate],
+    [user?.id, user?.name, applyGameXpUpdate],
   );
 
   useEffect(() => {

@@ -1,8 +1,12 @@
+import bcrypt from 'bcrypt';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type Database from 'better-sqlite3';
 import { env } from '../config/env.js';
 import { createDatabase } from './connection.js';
+
+export const BCRYPT_COST = 12;
 
 export interface RawQuestion {
   id: string;
@@ -25,6 +29,44 @@ export interface RawQuestionBank {
   };
   subjects: Array<{ name: string; count: number }>;
   questions: RawQuestion[];
+}
+
+export function seedAdminAccount(
+  db: Database.Database,
+  opts: { email?: string; password?: string; name?: string } = {},
+): void {
+  const email = (opts.email ?? env.ADMIN_EMAIL).trim().toLowerCase();
+  const password = opts.password ?? env.ADMIN_PASSWORD;
+  const name = (opts.name ?? env.ADMIN_NAME).trim();
+  if (!email || !password) return;
+
+  const existing = db
+    .prepare(`SELECT id, role FROM users WHERE email = ?`)
+    .get(email) as { id: string; role: string } | undefined;
+
+  const passwordHash = bcrypt.hashSync(password, BCRYPT_COST);
+
+  if (existing) {
+    db.prepare(
+      `UPDATE users SET name = ?, password_hash = ?, role = 'admin' WHERE id = ?`,
+    ).run(name, passwordHash, existing.id);
+    db.prepare(
+      `INSERT OR IGNORE INTO user_stats (user_id, xp, level, streak, last_studied_at)
+       VALUES (?, 0, 1, 0, NULL)`,
+    ).run(existing.id);
+    return;
+  }
+
+  const adminId = `adm_${crypto.randomUUID()}`;
+  db.prepare(
+    `INSERT INTO users (id, name, email, password_hash, college, semester, role)
+     VALUES (?, ?, ?, ?, 'System', 'Admin', 'admin')`,
+  ).run(adminId, name, email, passwordHash);
+
+  db.prepare(
+    `INSERT OR IGNORE INTO user_stats (user_id, xp, level, streak, last_studied_at)
+     VALUES (?, 0, 1, 0, NULL)`,
+  ).run(adminId);
 }
 
 export function seedDatabase(
@@ -90,6 +132,7 @@ export function seedDatabase(
   });
 
   runSeed();
+  seedAdminAccount(db);
 
   return {
     subjectsCount: bank.subjects.length,
@@ -105,7 +148,7 @@ if (isEntryPoint) {
   const db = createDatabase();
   const res = seedDatabase(db);
   console.log(
-    `[StudyQuest] Seeded ${res.subjectsCount} subjects and ${res.questionsCount} questions into ${env.DB_PATH}`,
+    `[StudyQuest] Seeded ${res.subjectsCount} subjects, ${res.questionsCount} questions, and admin account (${env.ADMIN_EMAIL}) into ${env.DB_PATH}`,
   );
   db.close();
 }

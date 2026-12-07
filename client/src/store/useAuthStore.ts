@@ -1,38 +1,44 @@
 import { create } from 'zustand';
-import { api, getStoredToken, isBackendAvailable, setStoredToken } from '../lib/api';
+import { api, isBackendAvailable, registerUnauthorizedHandler } from '../lib/api';
+import { localLogin, localLogout, localMe, localRegister } from '../lib/localBank';
 import type { UserProfile } from '../types';
+
+interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+  confirmPassword: string;
+  college?: string;
+  semester?: string;
+}
 
 interface AuthState {
   user: UserProfile | null;
   backendOnline: boolean;
   initializing: boolean;
-  authModalOpen: boolean;
   initAuth: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
-  continueAsGuest: () => Promise<void>;
+  login: (email: string, password: string, rememberMe: boolean) => Promise<UserProfile>;
+  register: (payload: RegisterInput) => Promise<UserProfile>;
   logout: () => Promise<void>;
-  setAuthModalOpen: (open: boolean) => void;
+  clearSessionOnExpired: () => void;
 }
 
-const LOCAL_GUEST: UserProfile = {
-  id: 'local_guest',
-  name: 'Guest Scholar',
-  email: null,
-  isGuest: true,
-};
-
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   backendOnline: true,
   initializing: true,
-  authModalOpen: false,
 
   initAuth: async () => {
     set({ initializing: true });
+    registerUnauthorizedHandler(() => {
+      if (get().user !== null) {
+        get().clearSessionOnExpired();
+      }
+    });
+
     const online = await isBackendAvailable();
     if (!online) {
-      set({ backendOnline: false, user: LOCAL_GUEST, initializing: false });
+      set({ backendOnline: false, user: localMe(), initializing: false });
       return;
     }
 
@@ -40,57 +46,50 @@ export const useAuthStore = create<AuthState>((set) => ({
       const res = await api.me();
       set({ backendOnline: true, user: res.user, initializing: false });
     } catch {
-      // Clear stale token if any, then ensure guest session cookie
-      if (getStoredToken()) {
-        setStoredToken(null);
-      }
-      try {
-        const guestRes = await api.guest();
-        set({ backendOnline: true, user: guestRes.user, initializing: false });
-      } catch {
-        set({ backendOnline: false, user: LOCAL_GUEST, initializing: false });
-      }
+      set({ backendOnline: true, user: null, initializing: false });
     }
   },
 
-  login: async (email, password) => {
-    const res = await api.login({ email, password });
-    setStoredToken(res.token);
-    set({ user: res.user, authModalOpen: false });
-  },
-
-  register: async (name, email, password) => {
-    const res = await api.register({ name, email, password });
-    setStoredToken(res.token);
-    set({ user: res.user, authModalOpen: false });
-  },
-
-  continueAsGuest: async () => {
-    setStoredToken(null);
+  login: async (email, password, rememberMe) => {
     const online = await isBackendAvailable();
     if (!online) {
-      set({ user: LOCAL_GUEST, authModalOpen: false });
-      return;
+      const user = localLogin({ email, password });
+      set({ backendOnline: false, user });
+      return user;
     }
-    const res = await api.guest();
-    set({ user: res.user, authModalOpen: false });
+    const res = await api.login({ email, password, rememberMe });
+    set({ backendOnline: true, user: res.user });
+    return res.user;
+  },
+
+  register: async (payload) => {
+    const online = await isBackendAvailable();
+    if (!online) {
+      const user = localRegister(payload);
+      set({ backendOnline: false, user });
+      return user;
+    }
+    const res = await api.register(payload);
+    set({ backendOnline: true, user: res.user });
+    return res.user;
   },
 
   logout: async () => {
-    setStoredToken(null);
     const online = await isBackendAvailable();
     if (online) {
       try {
         await api.logout();
-        const guest = await api.guest();
-        set({ user: guest.user });
-        return;
       } catch {
-        // ignore
+        // ignore network errors on logout
       }
+    } else {
+      localLogout();
     }
-    set({ user: LOCAL_GUEST });
+    set({ user: null });
   },
 
-  setAuthModalOpen: (open) => set({ authModalOpen: open }),
+  clearSessionOnExpired: () => {
+    set({ user: null });
+    window.dispatchEvent(new CustomEvent('sq:session-expired'));
+  },
 }));

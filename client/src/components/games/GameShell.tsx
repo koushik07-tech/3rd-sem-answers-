@@ -39,7 +39,7 @@ export function GameShell({
   const dailyGameXp = useStudyStore((s) => s.progress.dailyGameXp);
 
   const [bestScore, setBestScore] = useState<number>(() => {
-    return getLocalLeaderboard(gameId).personalBests[gameId] ?? 0;
+    return getLocalLeaderboard(gameId, user?.id).personalBests[gameId] ?? 0;
   });
   const [lastXpAwarded, setLastXpAwarded] = useState<number | null>(null);
   const submittedForRoundRef = useRef(false);
@@ -74,7 +74,12 @@ export function GameShell({
       submittedForRoundRef.current = true;
       soundFx.gameOver(soundEnabled);
       setBestScore((prev) => Math.max(prev, score));
-      saveLocalLeaderboardScore(gameId, score, user?.name ?? 'Guest Scholar');
+      saveLocalLeaderboardScore(
+        gameId,
+        score,
+        user?.id ?? 'unknown',
+        user?.name ?? 'Student',
+      );
 
       (async () => {
         const online = await isBackendAvailable();
@@ -88,7 +93,7 @@ export function GameShell({
         }
       })();
     }
-  }, [phase, score, gameId, user?.name, soundEnabled, applyGameXpUpdate]);
+  }, [phase, score, gameId, user?.id, user?.name, soundEnabled, applyGameXpUpdate]);
 
   return (
     <div className="sq-panel-solid flex flex-col gap-3 border border-violet-500/30 p-4">

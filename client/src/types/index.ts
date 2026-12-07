@@ -45,8 +45,18 @@ export interface ProgressPayload {
 export interface UserProfile {
   id: string;
   name: string;
-  email: string | null;
-  isGuest: boolean;
+  email: string;
+  college: string;
+  semester: string;
+  role: 'student' | 'admin';
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface AdminUserRow extends UserProfile {
+  questionsCompleted: number;
+  xp: number;
+  streak: number;
 }
 
 export type GameId =
@@ -64,7 +74,6 @@ export interface LeaderboardEntry {
   score: number;
   userId: string;
   name: string;
-  isGuest: boolean;
   createdAt: string;
 }
 

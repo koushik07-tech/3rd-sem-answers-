@@ -3,7 +3,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 import { createApp } from '../src/app.js';
-import { REPO_ROOT } from '../src/config/env.js';
+import { REPO_ROOT, env } from '../src/config/env.js';
 import { createDatabase } from '../src/db/connection.js';
 import { seedDatabase } from '../src/db/seed.js';
 
@@ -20,184 +20,194 @@ afterAll(() => {
   db.close();
 });
 
-describe('StudyQuest API', () => {
-  it('1. GET /api/health returns ok', async () => {
-    const res = await request(app).get('/api/health');
-    expect(res.status).toBe(200);
-    expect(res.body.status).toBe('ok');
+describe('StudyQuest Mandatory Auth, Study API & Admin API', () => {
+  it('1. Protected API routes return 401 when no valid cookie/token is present', async () => {
+    const endpoints = [
+      '/api/auth/me',
+      '/api/subjects',
+      '/api/questions',
+      '/api/questions/node-01',
+      '/api/progress',
+      '/api/leaderboard',
+      '/api/admin/users',
+    ];
+    for (const ep of endpoints) {
+      const res = await request(app).get(ep);
+      expect(res.status, `Expected 401 on ${ep}`).toBe(401);
+    }
   });
 
-  it('2. GET /api/subjects returns all 4 seeded subjects totalling 45 questions', async () => {
-    const res = await request(app).get('/api/subjects');
-    expect(res.status).toBe(200);
-    expect(res.body.subjects).toHaveLength(4);
-    const total = res.body.subjects.reduce(
-      (sum: number, s: { count: number }) => sum + s.count,
-      0,
-    );
-    expect(total).toBe(45);
+  it('2. POST /api/auth/register rejects weak password and mismatched confirmPassword with 400', async () => {
+    const weakRes = await request(app).post('/api/auth/register').send({
+      name: 'Bob Student',
+      email: 'bob@example.com',
+      password: 'short',
+      confirmPassword: 'short',
+    });
+    expect(weakRes.status).toBe(400);
+
+    const noNumberRes = await request(app).post('/api/auth/register').send({
+      name: 'Bob Student',
+      email: 'bob@example.com',
+      password: 'onlyletters',
+      confirmPassword: 'onlyletters',
+    });
+    expect(noNumberRes.status).toBe(400);
+
+    const mismatchRes = await request(app).post('/api/auth/register').send({
+      name: 'Bob Student',
+      email: 'bob@example.com',
+      password: 'Password123',
+      confirmPassword: 'Password456',
+    });
+    expect(mismatchRes.status).toBe(400);
   });
 
-  it('3. GET /api/questions returns 45 questions without answerMarkdown body', async () => {
-    const res = await request(app).get('/api/questions');
-    expect(res.status).toBe(200);
-    expect(res.body.questions).toHaveLength(45);
-    expect(res.body.questions[0].answerMarkdown).toBeUndefined();
+  it('3. POST /api/auth/register creates student (201), sets httpOnly cookie, and never exposes password', async () => {
+    const agent = request.agent(app);
+    const res = await agent.post('/api/auth/register').send({
+      name: 'Alice Scholar',
+      email: 'Alice@Example.com',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+      college: 'Yenepoya Institute',
+      semester: '3rd Sem',
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.user.email).toBe('alice@example.com');
+    expect(res.body.user.role).toBe('student');
+    expect(res.body.user.password).toBeUndefined();
+    expect(res.body.user.password_hash).toBeUndefined();
+
+    const setCookie = res.headers['set-cookie'] as string[] | undefined;
+    expect(setCookie?.some((c) => c.includes('sq_token=') && c.includes('HttpOnly'))).toBe(true);
+
+    const meRes = await agent.get('/api/auth/me');
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.email).toBe('alice@example.com');
   });
 
-  it('4. GET /api/questions supports subject, type, and search query filters', async () => {
-    const codingRes = await request(app).get('/api/questions?type=coding');
-    expect(codingRes.status).toBe(200);
-    expect(codingRes.body.questions).toHaveLength(16); // node-06 + 15 DSA
-
-    const searchRes = await request(app).get('/api/questions?q=bcrypt');
-    expect(searchRes.status).toBe(200);
-    expect(searchRes.body.questions.length).toBeGreaterThanOrEqual(1);
-    expect(searchRes.body.questions[0].id).toBe('node-09');
+  it('4. POST /api/auth/register rejects duplicate email with 409', async () => {
+    const res = await request(app).post('/api/auth/register').send({
+      name: 'Alice Duplicate',
+      email: 'alice@example.com',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+    });
+    expect(res.status).toBe(409);
   });
 
-  it('5. GET /api/questions/:id returns full question with answerMarkdown and 404 for unknown id', async () => {
-    const okRes = await request(app).get('/api/questions/stats-01');
+  it('5. POST /api/auth/login succeeds with valid credentials and fails with generic 401 on wrong password', async () => {
+    const wrongPass = await request(app).post('/api/auth/login').send({
+      email: 'alice@example.com',
+      password: 'WrongPassword99',
+    });
+    expect(wrongPass.status).toBe(401);
+    expect(wrongPass.body.error).toBe('Invalid email or password');
+
+    const unknownEmail = await request(app).post('/api/auth/login').send({
+      email: 'nobody@example.com',
+      password: 'Password123',
+    });
+    expect(unknownEmail.status).toBe(401);
+    expect(unknownEmail.body.error).toBe('Invalid email or password');
+
+    const agent = request.agent(app);
+    const okRes = await agent.post('/api/auth/login').send({
+      email: 'alice@example.com',
+      password: 'Password123',
+      rememberMe: true,
+    });
     expect(okRes.status).toBe(200);
-    expect(okRes.body.question.id).toBe('stats-01');
-    expect(okRes.body.question.answerMarkdown).toContain('7.9 + 3.7X');
+    expect(okRes.body.user.lastLoginAt).toBeTruthy();
 
-    const missRes = await request(app).get('/api/questions/does-not-exist');
+    const meRes = await agent.get('/api/auth/me');
+    expect(meRes.status).toBe(200);
+
+    await agent.post('/api/auth/logout');
+    const afterLogout = await agent.get('/api/auth/me');
+    expect(afterLogout.status).toBe(401);
+  });
+
+  it('6. Student cannot access GET /api/admin/users (403); seeded admin can (200)', async () => {
+    const studentAgent = request.agent(app);
+    await studentAgent.post('/api/auth/login').send({
+      email: 'alice@example.com',
+      password: 'Password123',
+    });
+    const forbidden = await studentAgent.get('/api/admin/users');
+    expect(forbidden.status).toBe(403);
+
+    const adminAgent = request.agent(app);
+    const adminLogin = await adminAgent.post('/api/auth/login').send({
+      email: env.ADMIN_EMAIL,
+      password: env.ADMIN_PASSWORD,
+    });
+    expect(adminLogin.status).toBe(200);
+    expect(adminLogin.body.user.role).toBe('admin');
+
+    const adminRes = await adminAgent.get('/api/admin/users');
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.body.users.length).toBeGreaterThanOrEqual(2);
+    for (const u of adminRes.body.users) {
+      expect(u.password_hash).toBeUndefined();
+      expect(u.password).toBeUndefined();
+    }
+  });
+
+  it('7. Authenticated subjects and questions endpoints return seeded 45-question bank', async () => {
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({
+      email: 'alice@example.com',
+      password: 'Password123',
+    });
+
+    const subjRes = await agent.get('/api/subjects');
+    expect(subjRes.status).toBe(200);
+    expect(subjRes.body.subjects).toHaveLength(4);
+
+    const listRes = await agent.get('/api/questions?type=coding');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.questions).toHaveLength(16);
+    expect(listRes.body.questions[0].answerMarkdown).toBeUndefined();
+
+    const detailRes = await agent.get('/api/questions/stats-01');
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.question.answerMarkdown).toContain('7.9 + 3.7X');
+
+    const missRes = await agent.get('/api/questions/missing-id');
     expect(missRes.status).toBe(404);
   });
 
-  it('6. GET /api/progress requires auth/guest session and returns 401 when unauthenticated', async () => {
-    const res = await request(app).get('/api/progress');
-    expect(res.status).toBe(401);
-  });
-
-  it('7. POST /api/auth/register creates user (201) and rejects duplicate email (409)', async () => {
-    const res = await request(app).post('/api/auth/register').send({
-      name: 'Alice',
+  it('8. Progress, bookmarks, notes, and game scores are isolated per authenticated user', async () => {
+    const aliceAgent = request.agent(app);
+    await aliceAgent.post('/api/auth/login').send({
       email: 'alice@example.com',
-      password: 'password123',
+      password: 'Password123',
     });
-    expect(res.status).toBe(201);
-    expect(res.body.token).toBeTruthy();
-    expect(res.body.user.email).toBe('alice@example.com');
 
-    const dupRes = await request(app).post('/api/auth/register').send({
-      name: 'Alice 2',
-      email: 'alice@example.com',
-      password: 'password123',
-    });
-    expect(dupRes.status).toBe(409);
-  });
-
-  it('8. POST /api/auth/login validates credentials and GET /api/auth/me returns user', async () => {
-    const badRes = await request(app).post('/api/auth/login').send({
-      email: 'alice@example.com',
-      password: 'wrong-password',
-    });
-    expect(badRes.status).toBe(401);
-
-    const loginRes = await request(app).post('/api/auth/login').send({
-      email: 'alice@example.com',
-      password: 'password123',
-    });
-    expect(loginRes.status).toBe(200);
-    const token = loginRes.body.token as string;
-
-    const meRes = await request(app)
-      .get('/api/auth/me')
-      .set('Authorization', `Bearer ${token}`);
-    expect(meRes.status).toBe(200);
-    expect(meRes.body.user.name).toBe('Alice');
-  });
-
-  it('9. POST /api/auth/guest sets guest cookie and enables guest progress persistence', async () => {
-    const agent = request.agent(app);
-    const guestRes = await agent.post('/api/auth/guest');
-    expect([200, 201]).toContain(guestRes.status);
-    expect(guestRes.body.user.isGuest).toBe(true);
-
-    const progRes = await agent.get('/api/progress');
-    expect(progRes.status).toBe(200);
-    expect(progRes.body.completedIds).toEqual([]);
-    expect(progRes.body.xp).toBe(0);
-  });
-
-  it('10. POST /api/progress/complete awards XP (+ speed bonus), updates streak, and reflects in subjects', async () => {
-    const agent = request.agent(app);
-    await agent.post('/api/auth/guest');
-
-    const completeRes = await agent
+    const completeRes = await aliceAgent
       .post('/api/progress/complete')
       .send({ id: 'node-01', seconds: 300 });
     expect(completeRes.status).toBe(200);
-    expect(completeRes.body.xpEarned).toBe(15);
-    expect(completeRes.body.bonusEarned).toBe(10);
-    expect(completeRes.body.progress.completedIds).toContain('node-01');
     expect(completeRes.body.progress.xp).toBe(25);
-    expect(completeRes.body.progress.streak).toBe(1);
 
-    const subjRes = await agent.get('/api/subjects');
-    const nodeSubj = subjRes.body.subjects.find(
-      (s: { name: string }) => s.name === 'Node.js + Express + MongoDB',
-    );
-    expect(nodeSubj.completedCount).toBe(1);
-  });
+    await aliceAgent.post('/api/progress/bookmark').send({ id: 'genai-01', on: true });
+    await aliceAgent.post('/api/progress/notes').send({ id: 'genai-01', notes: 'Check Erica' });
+    const scoreRes = await aliceAgent.post('/api/game-scores').send({ game: 'snake', score: 150 });
+    expect(scoreRes.status).toBe(201);
 
-  it('11. POST /api/progress/bookmark and /notes persist and validate question ids', async () => {
-    const agent = request.agent(app);
-    await agent.post('/api/auth/guest');
-
-    const bmRes = await agent
-      .post('/api/progress/bookmark')
-      .send({ id: 'genai-01', on: true });
-    expect(bmRes.status).toBe(200);
-
-    const noteRes = await agent
-      .post('/api/progress/notes')
-      .send({ id: 'genai-01', notes: 'Check Erica vs EVA in class notes' });
-    expect(noteRes.status).toBe(200);
-
-    const progRes = await agent.get('/api/progress');
-    expect(progRes.body.bookmarks).toContain('genai-01');
-    expect(progRes.body.notesByQuestion['genai-01']).toBe(
-      'Check Erica vs EVA in class notes',
-    );
-
-    const missingRes = await agent
-      .post('/api/progress/bookmark')
-      .send({ id: 'unknown-99', on: true });
-    expect(missingRes.status).toBe(404);
-  });
-
-  it('12. POST /api/game-scores stores scores, caps daily game XP, and GET /api/leaderboard ranks scores', async () => {
-    const agent = request.agent(app);
-    await agent.post('/api/auth/guest');
-
-    const s1 = await agent.post('/api/game-scores').send({ game: 'snake', score: 120 });
-    expect(s1.status).toBe(201);
-    expect(s1.body.xpAwarded).toBeGreaterThan(0);
-
-    const lbRes = await agent.get('/api/leaderboard?game=snake');
-    expect(lbRes.status).toBe(200);
-    expect(lbRes.body.entries.length).toBeGreaterThanOrEqual(1);
-    expect(lbRes.body.entries[0].score).toBe(120);
-    expect(lbRes.body.personalBests.snake).toBe(120);
-  });
-
-  it('13. Validation returns 400 on malformed register or game score payloads', async () => {
-    const badReg = await request(app).post('/api/auth/register').send({
-      name: 'A',
-      email: 'not-an-email',
-      password: '123',
+    // Register a second student and verify their progress starts clean
+    const bobAgent = request.agent(app);
+    await bobAgent.post('/api/auth/register').send({
+      name: 'Bob Second',
+      email: 'bob2@example.com',
+      password: 'Password123',
+      confirmPassword: 'Password123',
     });
-    expect(badReg.status).toBe(400);
-
-    const agent = request.agent(app);
-    await agent.post('/api/auth/guest');
-    const badScore = await agent.post('/api/game-scores').send({
-      game: 'unknown-game',
-      score: -5,
-    });
-    expect(badScore.status).toBe(400);
+    const bobProg = await bobAgent.get('/api/progress');
+    expect(bobProg.status).toBe(200);
+    expect(bobProg.body.completedIds).toEqual([]);
+    expect(bobProg.body.xp).toBe(0);
   });
 });

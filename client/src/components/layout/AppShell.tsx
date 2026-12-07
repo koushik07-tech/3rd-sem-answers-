@@ -7,19 +7,18 @@ import {
   LayoutDashboard,
   LogOut,
   Settings,
+  ShieldCheck,
   Sparkles,
-  UserCircle2,
   Zap,
 } from 'lucide-react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useStudyStore } from '../../store/useStudyStore';
 import { useUiStore } from '../../store/useUiStore';
 import { ToastContainer } from '../common/ToastContainer';
-import { AuthModal } from './AuthModal';
 import { PomodoroWidget } from './PomodoroWidget';
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/library', label: 'Library', icon: BookOpen },
   { to: '/exam', label: 'Exam Mode', icon: GraduationCap },
@@ -27,17 +26,31 @@ const NAV_ITEMS = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'SQ';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const user = useAuthStore((s) => s.user);
-  const setAuthModalOpen = useAuthStore((s) => s.setAuthModalOpen);
   const logout = useAuthStore((s) => s.logout);
 
   const progress = useStudyStore((s) => s.progress);
+  const clearOnLogout = useStudyStore((s) => s.clearOnLogout);
   const pauseQuestionTimer = useStudyStore((s) => s.pauseQuestionTimer);
   const openBreakArcade = useUiStore((s) => s.openBreakArcade);
+  const pushToast = useUiStore((s) => s.pushToast);
+
   const location = useLocation();
+  const navigate = useNavigate();
 
   const marksCovered = progress.completedIds.length * 15;
+  const navItems =
+    user?.role === 'admin'
+      ? [...BASE_NAV_ITEMS, { to: '/admin', label: 'Admin', icon: ShieldCheck }]
+      : BASE_NAV_ITEMS;
 
   function triggerBoredBreak() {
     const match = location.pathname.match(/^\/q\/([^/]+)$/);
@@ -46,6 +59,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       pauseQuestionTimer(activeQ);
     }
     openBreakArcade({ game: 'hub', returnQuestionId: activeQ, durationMinutes: 5 });
+  }
+
+  async function handleLogout() {
+    await logout();
+    clearOnLogout();
+    pushToast({ title: 'Signed out', variant: 'info' });
+    navigate('/login', { replace: true });
   }
 
   return (
@@ -67,7 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {/* Desktop nav */}
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Primary navigation">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -89,7 +109,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          {/* Right status pills */}
+          {/* Right status pills + User Avatar + Logout */}
           <div className="flex items-center gap-2">
             <div
               className="hidden items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-500 dark:text-amber-300 sm:flex"
@@ -109,26 +129,28 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </div>
 
+            {user && (
+              <div className="flex items-center gap-2 rounded-xl border border-slate-500/25 bg-slate-200/50 py-1 pl-1.5 pr-2.5 dark:bg-slate-800/70">
+                <div
+                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-500 font-mono text-[11px] font-bold text-white"
+                  aria-hidden="true"
+                >
+                  {getInitials(user.name)}
+                </div>
+                <span className="max-w-[110px] truncate text-xs font-semibold">{user.name}</span>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className="sq-focus-ring flex items-center gap-1.5 rounded-xl border border-slate-500/25 bg-slate-200/50 px-3 py-1.5 text-xs font-medium hover:border-violet-400/50 dark:bg-slate-800/70"
+              onClick={() => void handleLogout()}
+              title="Logout"
+              aria-label="Logout"
+              className="sq-focus-ring flex items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/20"
             >
-              <UserCircle2 className="h-4 w-4 text-cyan-400" />
-              <span className="max-w-[100px] truncate">{user?.name ?? 'Guest Scholar'}</span>
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Logout</span>
             </button>
-
-            {user && !user.isGuest && (
-              <button
-                type="button"
-                onClick={logout}
-                title="Sign out"
-                aria-label="Sign out"
-                className="sq-focus-ring rounded-xl border border-slate-500/25 p-1.5 text-slate-400 hover:text-rose-400"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            )}
           </div>
         </div>
       </header>
@@ -171,10 +193,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav
-        className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-slate-500/20 bg-white/95 py-1.5 backdrop-blur-lg dark:bg-[#0b1020]/95 lg:hidden"
+        className={`fixed bottom-0 left-0 right-0 z-40 grid border-t border-slate-500/20 bg-white/95 py-1.5 backdrop-blur-lg dark:bg-[#0b1020]/95 lg:hidden ${
+          navItems.length === 6 ? 'grid-cols-6' : 'grid-cols-5'
+        }`}
         aria-label="Mobile navigation"
       >
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -194,7 +218,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         })}
       </nav>
 
-      <AuthModal />
       <ToastContainer />
     </div>
   );
